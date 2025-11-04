@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>⚡ ADS GENERATOR PRO</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/marked/marked.min.js"></script>
+  <style>
+    body {
+      background: linear-gradient(to bottom right, #f9fafb, #eef2ff);
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+    }
+    .glass {
+      background: rgba(255, 255, 255, 0.7);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center py-10 px-4">
+
+  <!-- Header -->
+  <header class="flex items-center gap-3 mb-8">
+    <div class="bg-yellow-400 text-white text-2xl rounded-full p-2 shadow-lg">⚡</div>
+    <div>
+      <h1 class="text-3xl font-bold text-gray-800">ADS GENERATOR PRO</h1>
+      <p class="text-gray-500 text-sm">AI kreatif untuk konsep iklan otomatis</p>
+    </div>
+  </header>
+
+  <!-- Form -->
+  <main class="glass rounded-2xl p-6 w-full max-w-md">
+    <form id="adForm" class="space-y-5">
+      <div>
+        <label class="block font-semibold mb-1">📷 Foto Produk (opsional)</label>
+        <input type="file" id="productImage" accept="image/*"
+          class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-400" />
+      </div>
+
+      <div>
+        <label class="block font-semibold mb-1">🏷️ Nama Produk</label>
+        <input type="text" id="productName" placeholder="Contoh: Kopi Nusantara"
+          class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-400" required />
+      </div>
+
+      <div>
+        <label class="block font-semibold mb-1">📝 Deskripsi Produk</label>
+        <textarea id="productDesc" placeholder="Tulis deskripsi singkat produk..."
+          class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-400" rows="3" required></textarea>
+      </div>
+
+      <div>
+        <label class="block font-semibold mb-1">🎨 Gaya Iklan</label>
+        <select id="adStyle"
+          class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-400">
+          <option value="modern">Modern Minimalist</option>
+          <option value="cozy">Cozy & Natural</option>
+          <option value="cgi">CGI Realistic</option>
+          <option value="vintage">Vintage Classic</option>
+          <option value="luxury">Luxury Premium</option>
+        </select>
+        <p id="styleDesc" class="text-sm text-gray-500 mt-1 italic">
+          Pilih gaya untuk menentukan nuansa iklan.
+        </p>
+      </div>
+
+      <button type="submit"
+        class="w-full bg-yellow-500 text-white font-bold py-2 rounded-lg hover:bg-yellow-600 transition-all shadow-md hover:shadow-lg">
+        🚀 Generate Iklan
+      </button>
+    </form>
+  </main>
+
+  <!-- Loading -->
+  <div id="loading" class="hidden mt-5 text-gray-600 animate-pulse">⏳ Sedang memproses ide iklan...</div>
+
+  <!-- Output -->
+  <section id="output" class="hidden mt-8 w-full max-w-md glass rounded-2xl p-5">
+    <h2 class="text-xl font-bold mb-2 text-gray-800">✨ Hasil Konsep Iklan</h2>
+    <div id="aiResult" class="text-gray-700 leading-relaxed"></div>
+
+    <div class="flex gap-3 mt-4">
+      <button id="copyBtn"
+        class="flex-1 bg-gray-800 text-white py-2 rounded-lg hover:bg-gray-900 transition">📋 Salin</button>
+      <button id="translateBtn"
+        class="flex-1 bg-blue-500 text-white py-2 rounded-lg hover:bg-blue-600 transition">🌍 Translate</button>
+    </div>
+  </section>
+
+  <script>
+    // === KONFIGURASI ===
+    const API_KEY = "AIzaSyCPzaSJbMSuhTqm1wLMF5LzG7X11n06GfM";
+    const MODEL_NAME = "gemini-1.5-flash"; // bisa diganti "gemini-1.5-pro" kalau mau hasil lebih detail
+
+    // === ELEMENTS ===
+    const form = document.getElementById("adForm");
+    const outputDiv = document.getElementById("output");
+    const resultDiv = document.getElementById("aiResult");
+    const loadingDiv = document.getElementById("loading");
+    const copyBtn = document.getElementById("copyBtn");
+    const translateBtn = document.getElementById("translateBtn");
+    const styleDesc = document.getElementById("styleDesc");
+
+    const styleDescriptions = {
+      modern: "Gaya modern minimalis, bersih dan kontras elegan.",
+      cozy: "Hangat, natural, dan nyaman dilihat.",
+      cgi: "Realistis seperti render 3D CGI pada iklan TV.",
+      vintage: "Retro klasik dengan warna lembut dan nostalgia.",
+      luxury: "Eksklusif, elegan, dan berkelas tinggi."
+    };
+
+    // Update deskripsi gaya
+    document.getElementById("adStyle").addEventListener("change", (e) => {
+      styleDesc.textContent = styleDescriptions[e.target.value];
+    });
+
+    // === PROSES GENERATE IKLAN ===
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loadingDiv.classList.remove("hidden");
+      outputDiv.classList.add("hidden");
+      resultDiv.innerHTML = "";
+
+      const name = document.getElementById("productName").value;
+      const desc = document.getElementById("productDesc").value;
+      const style = document.getElementById("adStyle").value;
+      const imageFile = document.getElementById("productImage").files[0];
+
+      let imageBase64 = null;
+      if (imageFile) {
+        imageBase64 = await toBase64(imageFile);
+      }
+
+      const prompt = `
+Buatkan ide konsep iklan kreatif untuk produk berikut:
+Nama: ${name}
+Deskripsi: ${desc}
+Gaya: ${style}
+
+Keluaran harus mencakup:
+1. Headline utama (menarik)
+2. Deskripsi singkat (copywriting iklan)
+3. CTA (call-to-action)
+Gunakan format markdown agar mudah dibaca.
+`;
+
+      try {
+        const result = await generateFromGemini(prompt, imageBase64);
+        resultDiv.innerHTML = marked.parse(result);
+        outputDiv.classList.remove("hidden");
+      } catch (err) {
+        alert("Terjadi kesalahan: " + err.message);
+      } finally {
+        loadingDiv.classList.add("hidden");
+      }
+    });
+
+    // === GENERATE KE GEMINI ===
+    async function generateFromGemini(prompt, base64Image) {
+      const payload = {
+        contents: [
+          {
+            parts: base64Image
+              ? [
+                  { text: prompt },
+                  {
+                    inline_data: {
+                      mime_type: "image/jpeg",
+                      data: base64Image.split(",")[1],
+                    },
+                  },
+                ]
+              : [{ text: prompt }],
+          },
+        ],
+      };
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${API_KEY}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+      );
+
+      const data = await res.json();
+      if (data.candidates && data.candidates[0].content.parts[0].text) {
+        return data.candidates[0].content.parts[0].text;
+      } else {
+        console.error(data);
+        throw new Error("Gagal mendapatkan hasil dari Gemini API");
+      }
+    }
+
+    // === KONVERSI BASE64 ===
+    function toBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = (error) => reject(error);
+      });
+    }
+
+    // === SALIN TEKS ===
+    copyBtn.addEventListener("click", () => {
+      navigator.clipboard.writeText(resultDiv.innerText);
+      alert("Teks iklan disalin ke clipboard!");
+    });
+
+    // === TRANSLATE ===
+    translateBtn.addEventListener("click", async () => {
+      const text = resultDiv.innerText;
+      const translatePrompt = `Terjemahkan teks berikut ke Bahasa Inggris:\n\n${text}`;
+      const translation = await generateFromGemini(translatePrompt);
+      resultDiv.innerHTML = marked.parse(translation);
+    });
+  </script>
+</body>
+</html>
